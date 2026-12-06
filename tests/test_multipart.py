@@ -1445,7 +1445,9 @@ class TestFormParser(unittest.TestCase):
 
     def test_multipart_header_count_limit(self) -> None:
         self.make("poc")
-        payload = b'--poc\r\nContent-Disposition: form-data; name="x"\r\n' + (b"X-A: 1\r\n" * 8)
+        payload = b'--poc\r\nContent-Disposition: form-data; name="x"\r\n' + b"".join(
+            b"X-A%d: 1\r\n" % i for i in range(8)
+        )
         with self.assertRaisesRegex(MultipartParseError, "Maximum header count exceeded"):
             self.f.write(payload)
 
@@ -1596,6 +1598,26 @@ class TestFormParser(unittest.TestCase):
         f = FormParser("multipart/form-data", on_field, on_file, boundary="--boundary")
 
         with self.assertRaisesRegex(FormParserError, "Field name not found in Content-Disposition"):
+            f.write(data)
+            f.finalize()
+
+    def test_duplicate_part_header(self) -> None:
+        # A repeated part header field is malformed per RFC 9110 §5.3.
+        data = (
+            b"----boundary\r\n"
+            b'Content-Disposition: form-data; name="f"; filename="report.txt"\r\n'
+            b'Content-Disposition: form-data; name="f"; filename="shell.php"\r\n'
+            b"\r\n"
+            b"Test\r\n"
+            b"----boundary--\r\n"
+        )
+
+        on_field = Mock()
+        on_file = Mock()
+
+        f = FormParser("multipart/form-data", on_field, on_file, boundary="--boundary")
+
+        with self.assertRaisesRegex(FormParserError, "Duplicate header in part"):
             f.write(data)
             f.finalize()
 

@@ -1844,7 +1844,12 @@ class FormParser:
                 header_value.append(data[start:end])
 
             def on_header_end() -> None:
-                headers[b"".join(header_name).lower()] = b"".join(header_value).strip(b" \t")
+                name = b"".join(header_name).lower()
+                # No part header field is a comma-separated list, so a repeated one makes the part
+                # malformed: [RFC 9110 §5.3](https://www.rfc-editor.org/rfc/rfc9110#section-5.3).
+                if name in headers:
+                    raise FormParserError(f"Duplicate header in part: {name!r}")
+                headers[name] = b"".join(header_value).strip(b" \t")
                 del header_name[:]
                 del header_value[:]
 
