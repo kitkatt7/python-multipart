@@ -1101,6 +1101,11 @@ class MultipartParser(BaseParser):
             boundary = boundary.encode("latin-1")
         if len(boundary) > MAX_BOUNDARY_LENGTH:
             raise FormParserError(f"Boundary length {len(boundary)} exceeds maximum of {MAX_BOUNDARY_LENGTH}")
+        # The partial-delimiter look-behind in MultipartState.PART_DATA assumes the only CR in
+        # `self.boundary` is the leading one, so a boundary carrying its own CR makes the parse
+        # depend on where the body is split. RFC 2046 section 5.1.1 excludes CR and LF from bchars.
+        if CR in boundary or LF in boundary:
+            raise FormParserError("Boundary must not contain CR or LF")
         self.boundary = b"\r\n--" + boundary
 
     def write(self, data: bytes) -> int:

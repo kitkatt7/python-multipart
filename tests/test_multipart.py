@@ -1787,6 +1787,11 @@ class TestFormParser(unittest.TestCase):
         # 256 should be accepted.
         MultipartParser(b"x" * 256)
 
+    def test_boundary_with_line_ending(self) -> None:
+        for boundary in (b"a\rb", b"a\nb", b"\r\n--a"):
+            with self.assertRaisesRegex(FormParserError, "Boundary must not contain CR or LF"):
+                MultipartParser(boundary)
+
     def test_header_begin_callback(self) -> None:
         """
         This test verifies we call the `on_header_begin` callback.
