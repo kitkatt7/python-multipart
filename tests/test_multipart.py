@@ -996,6 +996,29 @@ def test_multipart_near_delimiter_and_padding_callbacks_and_max_size() -> None:
         assert parse([data], max_size=cut) == expected
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(b"", id="empty-body"),
+        pytest.param(b"--boundary\r\n", id="opening-boundary-only"),
+        pytest.param(b"--boundary\r\nContent-Disposition: form-d", id="cut-in-headers"),
+        pytest.param(b'--boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\nval', id="cut-in-part-data"),
+        pytest.param(
+            b'--boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\nvalue\r\n', id="no-closing-boundary"
+        ),
+        pytest.param(
+            b'--boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\nvalue\r\n--boundary-',
+            id="cut-in-closing-boundary",
+        ),
+    ],
+)
+def test_multipart_body_without_closing_boundary(body: bytes) -> None:
+    parser = MultipartParser(b"boundary")
+    parser.write(body)
+    with pytest.raises(MultipartParseError, match="Body ended before the closing boundary"):
+        parser.finalize()
+
+
 def test_multipart_events_do_not_depend_on_chunk_boundaries() -> None:
     data = (
         b"--boundary\r\n"

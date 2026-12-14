@@ -1086,6 +1086,7 @@ class MultipartParser(BaseParser):
             raise ValueError("max_size must be a positive number, not %r" % max_size)
         self.max_size: int | float = max_size
         self._current_size = 0
+        self._truncated = False
 
         self.max_header_count = max_header_count
         self._current_header_count = 0
@@ -1133,6 +1134,7 @@ class MultipartParser(BaseParser):
                 new_size,
             )
             data_len = new_size
+            self._truncated = True
 
         l = 0
         try:
@@ -1637,13 +1639,14 @@ class MultipartParser(BaseParser):
     def finalize(self) -> None:
         """Finalize this parser, which signals to that we are finished parsing.
 
-        Note: It does not currently, but in the future, it will verify that we
-        are in the final state of the parser (i.e. the end of the multipart
-        message is well-formed), and, if not, throw an error.
+        Raises:
+            MultipartParseError: the body ended before the closing boundary. Not raised once
+                `max_size` has truncated the body, because parsing then stopped on purpose.
         """
-        # TODO: verify that we're in the state MultipartState.END, otherwise throw an
-        # error or otherwise state that we're not finished parsing.
-        pass
+        if self.state is not END and not self._truncated:
+            msg = "Body ended before the closing boundary"
+            self.logger.warning(msg)
+            raise MultipartParseError(msg)
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(boundary={self.boundary!r})"
