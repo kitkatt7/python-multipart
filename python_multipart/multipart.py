@@ -1247,6 +1247,16 @@ class MultipartParser(BaseParser):
                 # Check to ensure that the last 2 characters in our boundary
                 # are CRLF.
                 if index == boundary_length - 2:
+                    # RFC 2046 section 5.1.1 puts transport-padding after the dash-boundary too,
+                    # so skip it here like MultipartState.BOUNDARY_PADDING does for the delimiters
+                    # that follow.
+                    match = _BOUNDARY_PADDING_RE.match(data, i, length)
+                    if match is not None:
+                        i = match.end()
+                        if i == length:
+                            break
+                        c = data[i]
+
                     if c == HYPHEN:
                         # Potential empty message.
                         state = END_BOUNDARY
