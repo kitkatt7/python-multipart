@@ -1348,6 +1348,7 @@ class MultipartParser(BaseParser):
                         i -= 1
                 elif index == boundary_length + 2:
                     if c == HYPHEN:
+                        index = 0
                         self.callback("end")
                         state = END
                     else:
@@ -1556,6 +1557,7 @@ class MultipartParser(BaseParser):
                         state = HEADER_FIELD_START
                     elif flags & FLAG_LAST_BOUNDARY and c == HYPHEN:
                         flags = 0
+                        index = 0
                         self.callback("part_end")
                         self.callback("end")
                         state = END
@@ -1691,11 +1693,14 @@ class MultipartParser(BaseParser):
                         if c == HYPHEN:
                             # We have identified a boundary, callback for any data before it.
                             data_callback("part_data", i - index)
+                            index = 0
                             # Callback to end the current part, and then the
                             # message.
                             self.callback("part_end")
                             self.callback("end")
                             state = END
+                            i += 1
+                            continue
                         else:
                             # No match, so reset index and clear our flag.
                             index = 0
@@ -1747,13 +1752,40 @@ class MultipartParser(BaseParser):
                         msg = "Did not find - at end of boundary (%d)" % (i,)
                         self.logger.warning(msg)
                         raise MultipartParseError(msg, offset=i)
-                    index += 1
+                    index = 0
                     self.callback("end")
                     state = END
 
             elif state == END:
-                # Silently discard any epilogue data (RFC 2046 section 5.1.1 allows a CRLF and optional
-                # epilogue after the closing boundary). Django and Werkzeug do the same.
+                # RFC 2046 section 5.1.1: the close-delimiter is followed by transport padding and
+                # then either the end of the body or a CRLF and an epilogue. `index` tracks how much
+                # of that terminator we have seen: 0 before it, 1 after the CR, 2 once the epilogue
+                # has started.
+                if index == 0:
+                    match = _BOUNDARY_PADDING_RE.match(data, i, length)
+                    if match is not None:
+                        i = match.end()
+                        if i == length:
+                            break
+                        c = data[i]
+                    if c != CR:
+                        msg = "Did not find CR at end of closing boundary (%d)" % (i,)
+                        self.logger.warning(msg)
+                        raise MultipartParseError(msg, offset=i)
+                    index = 1
+                    i += 1
+                    continue
+
+                if index == 1:
+                    if c != LF:
+                        msg = "Did not find LF at end of closing boundary (%d)" % (i,)
+                        self.logger.warning(msg)
+                        raise MultipartParseError(msg, offset=i)
+                    index = 2
+                    i += 1
+                    continue
+
+                # Silently discard any epilogue data. Django and Werkzeug do the same.
                 i = length
                 break
 

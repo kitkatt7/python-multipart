@@ -1721,6 +1721,53 @@ class TestFormParser(unittest.TestCase):
         with self.assertRaisesRegex(MultipartParseError, "after boundary padding"):
             self.f.write(b"--b x\r\n")
 
+    def test_closing_boundary_requires_crlf(self) -> None:
+        for data in (
+            # In part data, where the message would end mid-form.
+            b'--b\r\nContent-Disposition: form-data; name="note"\r\n\r\n\r\n--b--x\r\n'
+            b'--b\r\nContent-Disposition: form-data; name="csrf"\r\n\r\nsecret\r\n--b--\r\n',
+            # Directly after a header-only part.
+            b'--b\r\nContent-Disposition: form-data; name="note"\r\n\r\n--b--x\r\n'
+            b'--b\r\nContent-Disposition: form-data; name="csrf"\r\n\r\nsecret\r\n--b--\r\n',
+            # At the opening dash-boundary, and after a preamble.
+            b'--b--x\r\n--b\r\nContent-Disposition: form-data; name="csrf"\r\n\r\nsecret\r\n--b--\r\n',
+            b'info\r\n--b--x\r\n--b\r\nContent-Disposition: form-data; name="csrf"\r\n\r\nsecret\r\n--b--\r\n',
+            # Transport padding that is not followed by CRLF either.
+            b'--b\r\nContent-Disposition: form-data; name="note"\r\n\r\n\r\n--b-- x\r\n'
+            b'--b\r\nContent-Disposition: form-data; name="csrf"\r\n\r\nsecret\r\n--b--\r\n',
+            # A CR that is not followed by a LF.
+            b'--b\r\nContent-Disposition: form-data; name="note"\r\n\r\n\r\n--b--\rx\r\n'
+            b'--b\r\nContent-Disposition: form-data; name="csrf"\r\n\r\nsecret\r\n--b--\r\n',
+        ):
+            with self.subTest(data=data):
+                for chunks in (
+                    [data],
+                    *([first, last] for first, last in split_all(data)),
+                    [data[i : i + 1] for i in range(len(data))],
+                ):
+                    self.make("b")
+                    with self.assertRaisesRegex(MultipartParseError, "closing boundary"):
+                        for chunk in chunks:
+                            self.f.write(chunk)
+                    self.assertNotIn(b"csrf", [field.field_name for field in self.fields])
+
+        for data in (
+            b'--b\r\nContent-Disposition: form-data; name="field"\r\n\r\nvalue\r\n--b--',
+            b'--b\r\nContent-Disposition: form-data; name="field"\r\n\r\nvalue\r\n--b-- \t ',
+            b'--b\r\nContent-Disposition: form-data; name="field"\r\n\r\nvalue\r\n--b-- \t \r\nepilogue',
+        ):
+            with self.subTest(data=data):
+                for chunks in (
+                    [data],
+                    *([first, last] for first, last in split_all(data)),
+                    [data[i : i + 1] for i in range(len(data))],
+                ):
+                    self.make("b")
+                    for chunk in chunks:
+                        self.f.write(chunk)
+                    self.f.finalize()
+                    self.assert_field(b"field", b"value")
+
     def test_header_only_multipart_part_does_not_swallow_next_part(self) -> None:
         bodies = [
             (
@@ -2126,7 +2173,7 @@ class TestFormParser(unittest.TestCase):
             'Content-Disposition: form-data; name="file"; filename="filename.txt"\r\n'
             "Content-Type: text/plain\r\n\r\n"
             "hello\r\n"
-            "--boundary--" + "-" * num + "\r\n"
+            "--boundary--\r\n" + "-" * num
         )
 
         files: list[File] = []
