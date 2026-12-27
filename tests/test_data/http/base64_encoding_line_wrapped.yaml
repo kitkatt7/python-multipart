@@ -1,0 +1,5 @@
+boundary: --boundary
+expected:
+  - name: a
+    type: field
+    data: !!binary "cHl0aG9uLW11bHRpcGFydCBkZWNvZGVzIGJhc2U2NCBzcGxpdCBhY3Jvc3MgNzYtY2hhciBsaW5lcyEh"

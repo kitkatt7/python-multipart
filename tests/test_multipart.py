@@ -715,6 +715,21 @@ class TestBase64Decoder(unittest.TestCase):
         with self.assertRaises(DecodeError):
             self.d.write(b"Zm9v!mFy")
 
+    def test_bad_group_of_four(self) -> None:
+        with self.assertRaises(DecodeError):
+            self.d.write(b"Zm9v!!!!YmFy")
+
+    def test_line_wrapped(self) -> None:
+        # RFC 2045 section 6.8 splits base64 data into lines of at most 76 characters.
+        encoded = b"Zm9vYmFy" * 10
+        wrapped = b"\r\n".join(encoded[i : i + 76] for i in range(0, len(encoded), 76))
+
+        for size in (1, 2, 3, 4, 38, 76, len(wrapped)):
+            self.setUp()
+            for i in range(0, len(wrapped), size):
+                self.d.write(wrapped[i : i + size])
+            self.assert_data(b"foobar" * 10)
+
     def test_split_properly(self) -> None:
         self.d.write(b"Zm9v")
         self.d.write(b"YmFy")

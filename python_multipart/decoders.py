@@ -64,23 +64,30 @@ class Base64Decoder:
         if len(self.cache) > 0:
             data = bytes(self.cache) + data
 
+        # [RFC 2045 section 6.8](https://www.rfc-editor.org/rfc/rfc2045#section-6.8) splits
+        # base64 data into lines of at most 76 characters, and the line breaks do not belong
+        # to any 4-character group, so they are dropped before the groups are counted.
+        encoded = data.translate(None, b"\r\n")
+
         # Slice off a string that's a multiple of 4.
-        decode_len = (len(data) // 4) * 4
-        val = data[:decode_len]
+        decode_len = (len(encoded) // 4) * 4
+        val = encoded[:decode_len]
 
         # Decode and write, if we have any.
         if len(val) > 0:
             try:
-                decoded = base64.b64decode(val)
+                # Every other byte outside the alphabet would be dropped by `b64decode` as
+                # well, which would skip part of a group and shift the ones after it.
+                decoded = base64.b64decode(val, validate=True)
             except binascii.Error:
                 raise DecodeError("There was an error raised while decoding base64-encoded data.")
 
             self.underlying.write(decoded)
 
         # Get the remaining bytes and save in our cache.
-        remaining_len = len(data) % 4
+        remaining_len = len(encoded) % 4
         if remaining_len > 0:
-            self.cache[:] = data[-remaining_len:]
+            self.cache[:] = encoded[-remaining_len:]
         else:
             self.cache[:] = b""
 
