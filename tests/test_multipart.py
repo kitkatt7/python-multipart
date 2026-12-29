@@ -613,6 +613,17 @@ class TestQuerystringParser(unittest.TestCase):
         if cm is not None:
             self.assertEqual(cm.exception.offset, 8)
 
+    def test_strict_parsing_fail_no_value_at_end(self) -> None:
+        for data in (b"blank", b"foo=bar&blank"):
+            for first, last in split_all(data):
+                self.reset()
+                self.p.strict_parsing = True
+
+                self.p.write(first)
+                self.p.write(last)
+                with self.assertRaises(QuerystringParseError):
+                    self.p.finalize()
+
     def test_success_no_value(self) -> None:
         self.p.write(b"foo=bar&blank&another=asdf")
         self.assert_fields((b"foo", b"bar"), (b"blank", b""), (b"another", b"asdf"))

@@ -1031,6 +1031,14 @@ class QuerystringParser(BaseParser):
         then the on_end callback.
         """
         callbacks = cast("QuerystringCallbacks", self.callbacks)
+        # A field that runs to the end of the input is only known to be missing its
+        # equals sign here: in the QuerystringState.FIELD_NAME case above the name can
+        # still continue into a later write, so the strict check is deferred to now.
+        if self.strict_parsing and self.state == FIELD_NAME:
+            raise QuerystringParseError(
+                "When strict_parsing is True, we require an equals sign in all field chunks. Did not find one in the "
+                "field that ends the input"
+            )
         # If we're currently in the middle of a field, we finish it.
         if self.state in (FIELD_DATA, FIELD_NAME):
             on_field_end = callbacks.get("on_field_end")
