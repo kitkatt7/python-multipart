@@ -191,6 +191,14 @@ recommends boundaries be at most 70 bytes. 256 bytes is generous headroom over
 every HTTP client.
 """
 
+# Windows device names, as in CPython's `ntpath._reserved_names`.  A path whose last
+# component names one of these refers to the device, not to a file in the directory.
+_WINDOWS_DEVICE_NAMES = frozenset(
+    [b"CON", b"PRN", b"AUX", b"NUL", b"CONIN$", b"CONOUT$"]
+    + [b"COM" + bytes([c]) for c in b"123456789\xb9\xb2\xb3"]
+    + [b"LPT" + bytes([c]) for c in b"123456789\xb9\xb2\xb3"]
+)
+
 _AMPERSAND_RUN_RE = re.compile(rb"&+")
 _BOUNDARY_PADDING_RE = re.compile(rb"[ \t]+")
 _LEADING_CRLF_RE = re.compile(rb"[\r\n]+")
@@ -455,6 +463,13 @@ class File:
             base, ext = os.path.splitext(basename)
             self._file_base = base
             self._ext = ext
+            # On Windows a name like `nul` or `com1.txt` is a device rather than a file, so keeping
+            # it would send the upload to that device instead of into UPLOAD_DIR.  Fall back to a
+            # temporary name, as for an upload that has no filename at all.
+            if os.name == "nt":
+                stem = basename.partition(b".")[0].partition(b":")[0].rstrip(b" ")
+                if stem.upper() in _WINDOWS_DEVICE_NAMES:
+                    self._file_base = None
 
     @property
     def field_name(self) -> bytes | None:

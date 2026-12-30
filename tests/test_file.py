@@ -78,6 +78,37 @@ def test_keep_filename_without_filename(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "raw_name", [b"nul", b"NUL", b"nul.txt", b"nul ", b"nul:stream", b"con", b"com1", b"lpt9", b"conin$"]
+)
+def test_windows_device_name_is_not_kept_as_filename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raw_name: bytes
+) -> None:
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+    with monkeypatch.context() as ctx:
+        ctx.setattr(os, "name", "nt")
+        file = File(
+            raw_name,
+            config={
+                "UPLOAD_DIR": bytes(upload_dir),
+                "UPLOAD_KEEP_FILENAME": True,
+                "UPLOAD_KEEP_EXTENSIONS": True,
+                "UPLOAD_DELETE_TMP": False,
+                "MAX_MEMORY_FILE_SIZE": 10,
+            },
+        )
+
+    file.write(b"123456789012")
+    file.close()
+
+    assert not file.in_memory
+    assert file.actual_file_name is not None
+    saved = Path(os.fsdecode(file.actual_file_name))
+    assert saved.parent == upload_dir
+    assert saved.read_bytes() == b"123456789012"
+
+
+@pytest.mark.parametrize(
     "raw_name,expected_name",
     [
         (b"x:D:evil.txt", b"evil.txt"),
